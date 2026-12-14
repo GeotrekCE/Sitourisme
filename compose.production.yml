@@ -1,0 +1,68 @@
+name: sitourisme-production
+
+services:
+  mongo:
+    extends:
+      file: compose.app.yml
+      service: mongo
+    environment:
+      MONGO_DB: ${MONGO_DB:-paca-search}
+
+  app:
+    extends:
+      file: compose.app.yml
+      service: app
+    environment:
+      NODE_ENV: production
+    ports:
+      - '127.0.0.1:${PUBLISHED_PORT:-3003}:${APP_PORT:-3003}'
+    volumes:
+      - type: bind
+        source: ${SITOURISME_CONFIG_FILE:-./config/env/production.js}
+        target: /app/config/env/production.js
+        read_only: true
+        bind:
+          create_host_path: false
+    depends_on:
+      mongo:
+        condition: service_healthy
+
+  caddy:
+    image: caddy:2-alpine
+    profiles: [https]
+    restart: unless-stopped
+    environment:
+      APP_PORT: ${APP_PORT:-3003}
+      SITOURISME_HOST: ${SITOURISME_HOST:-}
+      CADDY_USER: ${CADDY_USER:-operator}
+      CADDY_PASSWORD_HASH: ${CADDY_PASSWORD_HASH:-}
+      NO_PROXY: app,localhost,127.0.0.1
+    command:
+      - /bin/sh
+      - -ec
+      - |
+        : "$${SITOURISME_HOST:?Définir SITOURISME_HOST pour le profil https}"
+        : "$${CADDY_PASSWORD_HASH:?Définir CADDY_PASSWORD_HASH pour le profil https}"
+        exec caddy run --config /etc/caddy/Caddyfile --adapter caddyfile
+    ports:
+      - '${HTTP_BIND:-80}:80'
+      - '${HTTPS_BIND:-443}:443'
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      app:
+        condition: service_healthy
+    networks: [web]
+
+networks:
+  database:
+    internal: true
+  web:
+
+volumes:
+  mongo-data:
+  avatars:
+  caddy-data:
+  caddy-config:

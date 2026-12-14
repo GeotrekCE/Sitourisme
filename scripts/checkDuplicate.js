@@ -8,7 +8,7 @@
  */
 
 const path = require('path'),
-  chalk = require('chalk'),
+  { styleText } = require('node:util'),
   mongoose = require('mongoose'),
   log = require(path.resolve('./library/data/log.js')),
   mongooseLib = require(path.resolve('./config/lib/mongoose.js')),
@@ -28,11 +28,11 @@ async function checkModel(label, Model) {
     { $sort: { count: -1 } }
   ])
 
-  console.log(chalk.cyan(`\n===== ${label} : ${duplicates.length} clé(s) en doublon =====`))
+  console.log(styleText('cyan', `\n===== ${label} : ${duplicates.length} clé(s) en doublon =====`))
   log.writeLog(`[CHECK-DUP] ${label} : ${duplicates.length} clé(s) en doublon`)
 
   for (const dup of duplicates) {
-    console.log(chalk.yellow(`${dup._id}`) + `  → ${dup.count} documents`)
+    console.log(styleText('yellow', `${dup._id}`) + `  → ${dup.count} documents`)
     dup.docs.forEach(d =>
       console.log(`   - ${d.id} | ${d.name} | créé: ${d.created} | maj: ${d.lastUpdate} | sitra: ${d.specialIdSitra || '-'}`)
     )
@@ -42,8 +42,9 @@ async function checkModel(label, Model) {
   return duplicates.length
 }
 
-mongooseLib.connect(async function () {
+async function main() {
   try {
+    await mongooseLib.connect()
     log.writeLog('[CHECK-DUP] === Démarrage détection ===')
 
     const MODELS = [
@@ -57,13 +58,18 @@ mongooseLib.connect(async function () {
     const summary = total === 0
       ? '✅ Aucun doublon.'
       : `⚠️  ${total} clé(s) en doublon. Voir debug.log`
-    console.log(total === 0 ? chalk.green('\n' + summary) : chalk.red('\n' + summary))
+    console.log(total === 0 ? styleText('green', '\n' + summary) : styleText('red', '\n' + summary))
     log.writeLog('[CHECK-DUP] ' + summary)
   } catch (err) {
-    console.error(chalk.red('Erreur :'), err)
+    console.error(styleText('red', 'Erreur :'), err)
+    process.exitCode = 1
     log.writeLog('[CHECK-DUP] ERREUR', { message: err.message, stack: err.stack })
   } finally {
     await mongoose.disconnect()
-    process.exit(0)
   }
+}
+
+main().catch((err) => {
+  console.error(err)
+  process.exitCode = 1
 })

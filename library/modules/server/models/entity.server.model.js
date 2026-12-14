@@ -119,9 +119,8 @@ class EntityServer
           });
         };*/
         
-        this.EntitySchema.post('save', function (product, next) {
+        this.EntitySchema.post('save', function (product) {
           console.log('AFTER SAVE ', product.name)
-          next()
         })
     }
     

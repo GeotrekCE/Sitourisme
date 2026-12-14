@@ -1,7 +1,7 @@
 'use strict'
 
 const path = require('path'),
-  request = require('request'),
+  { putMultipart } = require('./apidae.http'),
   Apidae = require(path.resolve('./library/export/apidae.js')),
   config = require(path.resolve('./config/config.js'))
 
@@ -37,44 +37,21 @@ class ApidaeCleanup extends Apidae {
         return callback(new Error('Token OAuth Apidae non obtenu'))
       }
 
-      request(
-        {
-          url: `https://${config.sitra.api.host}${config.sitra.api.path}`,
-          method: 'PUT',
-          formData: {
-            mode: action.mode,
-            id: product.specialIdSitra
-          },
-          json: true,
-          headers: {
-            Authorization: `Bearer ${accessToken}`
-          }
-        },
-        (err, httpResponse, body) => {
-          const statusCode = httpResponse ? httpResponse.statusCode : null
-          const ok =
-            !err &&
-            statusCode === 200 &&
-            body &&
-            body.status === action.expectedStatus
-
-          if (!ok) {
-            const error = err || new Error(
-              'Reponse Apidae inattendue pour ' + action.mode + ' : ' + JSON.stringify(body)
-            )
+      putMultipart(`https://${config.sitra.api.host}${config.sitra.api.path}`, {
+        mode: action.mode,
+        id: product.specialIdSitra
+      }, accessToken).then(
+        ({ statusCode, body }) => {
+          if (statusCode !== 200 || body?.status !== action.expectedStatus) {
+            const error = new Error('Reponse Apidae inattendue pour ' + action.mode + ' : ' + JSON.stringify(body))
             error.statusCode = statusCode
             error.body = body
-            return callback(error, {
-              statusCode,
-              body
-            })
+            return callback(error, { statusCode, body })
           }
 
-          return callback(null, {
-            statusCode,
-            body
-          })
-        }
+          return callback(null, { statusCode, body })
+        },
+        (err) => callback(err, { statusCode: null, body: undefined })
       )
     })
   }

@@ -1,0 +1,16 @@
+body {
+  background: var(--bs-tertiary-bg);
+  min-height: 100vh;
+}
+
+main.container {
+  padding-block: 2rem;
+}
+
+.form-width {
+  max-width: 30rem;
+}
+
+.form-label {
+  font-weight: 600;
+}

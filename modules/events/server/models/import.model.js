@@ -2,11 +2,10 @@
 
 const path = require('path'),
   _ = require('lodash'),
-  pify = require('pify'),
-  moment = require('moment'),
   striptags = require('striptags'),
   he = require('he'),
   DataString = require(path.resolve('./library/data/manipulate.js')),
+  { toLocalDate } = require(path.resolve('./library/data/dates.js')),
   config = require(path.resolve('./config/config.js')),
   configImportGEOTREK = require(path.resolve('./config/configImport_GEOTREK.js')),
   { placeApidae } = require(path.resolve('./config/configPlaceApidae.js')),
@@ -199,25 +198,16 @@ class importModel extends geotrek
         if (element.end_time) {
           horaireOuverture = element.start_time;
           horaireFermeture = element.end_time;
-        } else if (element.duration != '') {
-          let horaireOuvertureTmp = moment(element.begin_date + ' ' + element.start_time, 'YYYY-MM-DD HH:mm:ss');
-          let horaireFermetureTmp = moment(element.begin_date + ' ' + element.duration, 'YYYY-MM-DD HH:mm:ss');
+        } else if (element.duration) {
+          const [startHour, startMinute, startSecond = 0] = element.start_time.split(':').map(Number);
+          const [durationHour, durationMinute, durationSecond = 0] = element.duration.split(':').map(Number);
+          const endSeconds = (startHour + durationHour) * 3600
+            + (startMinute + durationMinute) * 60
+            + startSecond + durationSecond;
 
-          let horaireFermetureTmp2 = moment();
-          horaireFermetureTmp2.hours(horaireOuvertureTmp.hours() + horaireFermetureTmp.hours());
-          horaireFermetureTmp2.minutes(horaireOuvertureTmp.minutes() + horaireFermetureTmp.minutes());
-          horaireFermetureTmp2.seconds(horaireOuvertureTmp.seconds() + horaireFermetureTmp.seconds());
-
-          horaireOuverture = new Date(element.begin_date + ' ' + element.start_time);
-          horaireFermeture = new Date(
-            element.end_date +
-            ' ' +
-            horaireFermetureTmp2.hours() +
-            ':' +
-            horaireFermetureTmp2.minutes() +
-            ':' +
-            ((horaireFermetureTmp2.seconds() < 10) ? "0" + horaireFermetureTmp2.seconds() : horaireFermetureTmp2.seconds())
-          );
+          horaireOuverture = new Date(`${element.begin_date} ${element.start_time}`);
+          horaireFermeture = toLocalDate(element.end_date);
+          horaireFermeture.setHours(0, 0, endSeconds % 86400);
         }
       }
 
@@ -240,7 +230,7 @@ class importModel extends geotrek
           horaireFermeture: horaireFermeture,
         }],
         expiration: [{
-          expirationDate: moment(element.end_date),
+          expirationDate: toLocalDate(element.end_date),
           expirationAction: "MASQUER_AUTOMATIQUEMENT",
         }],
         dureeSeance: dureeSeance

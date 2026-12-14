@@ -1,39 +1,16 @@
 'use strict';
 
-/**
- * Module dependencies.
- */
-var config = require('../config'),
-  chalk = require('chalk'),
-  path = require('path'),
-  mongoose = require('mongoose');
+const mongoose = require('mongoose');
+const config = require('../config');
 
-// Load the mongoose models
-module.exports.loadModels = function () {
-  // Globbing model files
-  config.files.server.models.forEach(function (modelPath) {
-    require(path.resolve(modelPath));
-  });
-};
+async function connect() {
+  await mongoose.connect(config.db);
 
-// Initialize Mongoose
+  require('../../modules/core/server/models/instanceSync.model');
+  require('../../modules/products/server/models/product_log.model');
+  require('../../modules/users/server/models/user.server.model');
 
-module.exports.connect = function (cb) {
-  mongoose.Promise = require('bluebird')
-  const db = mongoose.connect(config.db)
-    .then(() => {
-      this.loadModels()
-      if (cb) cb(db)
-    })
-    .catch((err) => {
-      console.error(chalk.red('Could not connect to MongoDB!'))
-      console.log(err)
-    })
+  return mongoose.connection;
 }
 
-module.exports.disconnect = function (cb) {
-  mongoose.disconnect(function (err) {
-    console.info(chalk.yellow('Disconnected from MongoDB.'));
-    cb(err);
-  });
-};
+module.exports = { connect };

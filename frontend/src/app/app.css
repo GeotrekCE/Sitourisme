@@ -1,0 +1,33 @@
+.navbar .nav-link {
+  color: var(--bs-navbar-color);
+}
+
+.navbar .nav-link:hover,
+.navbar .nav-link:focus-visible,
+.navbar details[open] > summary {
+  color: var(--bs-navbar-hover-color);
+}
+
+.navbar details {
+  position: relative;
+}
+
+.navbar summary {
+  cursor: pointer;
+  list-style: none;
+}
+
+.navbar summary::-webkit-details-marker {
+  display: none;
+}
+
+.navbar details[open] > .dropdown-menu {
+  display: block;
+}
+
+@media (max-width: 991.98px) {
+  .navbar details > .dropdown-menu {
+    position: static;
+    margin-block-end: 0.5rem;
+  }
+}

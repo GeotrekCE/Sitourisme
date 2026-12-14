@@ -1,25 +1,13 @@
-'use strict'
+'use strict';
 
-var productsPolicy = require('../policies/products.server.policy'),
-  products = require('../controllers/products.server.controller')
+const { signedIn, automation } = require('../../../../config/lib/entity-policy');
+const products = require('../controllers/products.server.controller');
 
 module.exports = function (app) {
-  products.init()
-  app.route('/api/products').all(productsPolicy.isAllowed).get(products.list)
-
-  app
-    .route('/api/products/import')
-    .all(productsPolicy.isAllowed)
-    .get(products.import)
-
-  app
-    .route('/api/products/cleanup')
-    .all(productsPolicy.isAllowed)
-    .get(products.cleanup)
-    .post(products.cleanup)
-
-  app
-    .route('/api/products/delete')
-    .all(productsPolicy.isAllowed)
-    .delete(products.delete)
-}
+  products.init();
+  app.get('/api/products', signedIn, products.list);
+  app.get('/api/products/import', automation, products.import);
+  app.get('/api/products/cleanup', automation, products.cleanup);
+  app.post('/api/products/cleanup', automation, products.cleanup);
+  app.delete('/api/products/delete', automation, products.delete);
+};

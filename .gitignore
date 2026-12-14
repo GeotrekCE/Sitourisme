@@ -1,18 +1,18 @@
 .DS_Store
 *.log
 node_modules/
-public/lib/
-.bower-*/
 .idea/
 .vscode/
-.data/*
+.data/
 *.rest
-
-# WEBSENSO
+var/
+mongo-backups/
+.env
+.env.docker.*
 mongo/
 docker-compose.*
+!docker-compose.yml
 config/env/production.js
 config/env/development.js
-websensoZzzImportPythonToMongo/
-tools_importPythonMongoDb/
-
+config/env/local.js
+config/sslcerts/

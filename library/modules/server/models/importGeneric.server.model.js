@@ -1,10 +1,8 @@
 const { exit } = require('process');
 
 const path = require('path'),
-    chalk = require('chalk'),
     log = require(path.resolve('./library/data/log.js')),
     axios = require('axios'),
-    pify = require('pify'),
     striptags = require('striptags'),
     he = require('he'),
     _ = require('lodash'),
@@ -66,7 +64,7 @@ class ImportGeotrekApi extends Import
             instance
           )
           .catch((err) => {
-            console.log(chalk.red('>>> LABELS ERR = ', err, 'For instance = ', instance))
+            console.error('>>> LABELS ERR = ', err, 'For instance = ', instance)
             return false
           })
 
@@ -75,7 +73,7 @@ class ImportGeotrekApi extends Import
             instance
           )
           .catch((err) => {
-            console.log(chalk.red('>>> DIFFICULTY ERR = ', err, 'For instance = ', instance))
+            console.error('>>> DIFFICULTY ERR = ', err, 'For instance = ', instance)
             return false
           })
 
@@ -84,7 +82,7 @@ class ImportGeotrekApi extends Import
             instance
           )
           .catch((err) => {
-            console.log(chalk.red('>>> TREK ACCESSIBILITY ERR = ', err, 'For instance = ', instance))
+            console.error('>>> TREK ACCESSIBILITY ERR = ', err, 'For instance = ', instance)
             return false
           })
 
@@ -93,7 +91,7 @@ class ImportGeotrekApi extends Import
             instance
           )
           .catch((err) => {
-            console.log(chalk.red('>>> TREK ACCESSIBILITY LEVEL ERR = ', err, 'For instance = ', instance))
+            console.error('>>> TREK ACCESSIBILITY LEVEL ERR = ', err, 'For instance = ', instance)
             return false
           })
         }
@@ -104,14 +102,7 @@ class ImportGeotrekApi extends Import
           configImportGEOTREK.geotrekInstance[instance].geotrekUrl,
           instance
         ).catch((err) => {
-          console.log(
-            chalk.red(
-              '>>>>>>>>>>>>>>>>>>>>>>>> OBJ NOT FOUND IN = ',
-              err,
-              'For instance = ',
-              instance
-            )
-          )
+          console.error('Objet introuvable pour l’instance', instance, err)
           return false
         })
       }
@@ -330,11 +321,9 @@ class ImportGeotrekApi extends Import
     this.importData = new this.importModule(this.instanceApi)
     
     try {
-      console.log(chalk.green("Axiox Connex = ", geoTrekPath + urlNext))
+      console.log("Axios connexion = ", geoTrekPath + urlNext)
       const { data, status } = await this.instanceApi.get(geoTrekPath + urlNext)
       if (status === 200) {
-        this.doUpsertAsync = await pify(this.doUpsert)
-
         if (config.debug && config.debug.logs) console.log('Import page ' + page)
 
         if (config.debug != undefined && config.debug.idGeo != 0) {
@@ -365,7 +354,7 @@ class ImportGeotrekApi extends Import
               membersToImport.push(configImportGEOTREK.geotrekInstance[instance].structures[structure].proprietaireIdCooking)
             }
           })
-          console.log(chalk.green("Members To Import = ",membersToImport))
+          console.log("Members To Import = ", membersToImport)
 
           const options = {
             exportType: 'AUTO',
@@ -389,21 +378,20 @@ class ImportGeotrekApi extends Import
     }
   }
   
-  doUpsert(datas, specialId, importType, instanceStructureGeotrekId, next)
+  doUpsert(datas, specialId, importType, instanceStructureGeotrekId)
   {
     if (config.debug && config.debug.logs)
       console.log('importGeneric - doUpsert',datas.name, this.cgt, ' SpecialId = ', specialId, ' instanceStructureGeotrekId = ', instanceStructureGeotrekId)
   
-    this.Model.doUpsert(datas, specialId, instanceStructureGeotrekId, importType, this.Model, this.EntityServer, this.cgt, function (err, data) {
-      if (config.debug && config.debug.logs) console.log('>>> cb doUpsert')
-      if (err) {
-        console.log(
-          'Error in doUpsert() : Upsert failed for event : ',
-          datas.specialId
-        )
-      }
-      if (config.debug && config.debug.logs) console.log('Next ! ')
-      next(null, data)
+    return new Promise((resolve) => {
+      this.Model.doUpsert(datas, specialId, instanceStructureGeotrekId, importType, this.Model, this.EntityServer, this.cgt, function (err, data) {
+        if (config.debug && config.debug.logs) console.log('>>> cb doUpsert')
+        if (err) {
+          console.log('Error in doUpsert() : Upsert failed for event : ', datas.specialId)
+        }
+        if (config.debug && config.debug.logs) console.log('Next ! ')
+        resolve(data)
+      })
     })
   }
   
@@ -440,7 +428,7 @@ class ImportGeotrekApi extends Import
       if (config.debug && config.debug.logsFile) log.writeLog('importDatas IMPORT GEOTREK = ' + element.id)
       
       console.log(
-        chalk.green('struc = ', structure, ' elem = ', element.structure)
+        'struc = ', structure, ' elem = ', element.structure
       );
       
       try {
@@ -450,17 +438,16 @@ class ImportGeotrekApi extends Import
           ].memberId;
       } catch (err) {
         this.member = null;
-        console.log(chalk.red('Member inconnu !!!'));
+        console.error('Member inconnu !!!');
       }
 
-      console.log(chalk.green('Member = ', this.member));
+      console.log('Member = ', this.member);
 
       if (process.env.NODE_ENV == 'development' && config.debug != undefined) {
         this.member = 3568;
-        console.log(chalk.green('DEV MODE - Member = ', this.member, ' moduleName = ',this.moduleName));
+        console.log('DEV MODE - Member = ', this.member, ' moduleName = ', this.moduleName);
       }
 
-      console.log(chalk.green('Config = ', configImportGEOTREK.geotrekInstance[structure].structures[element.structure]));
 
       if (this.member && 
         (configImportGEOTREK.geotrekInstance[structure].structures[element.structure].production.syncTrek ||
@@ -527,7 +514,7 @@ class ImportGeotrekApi extends Import
         if (config.debug && config.debug.seeData) console.log(`GeoTrek API => import specialId : ${product.specialId}`, product)
         if (config.debug && config.debug.logsFile) log.writeLog('IMPORT GEOTREK = ' + product.specialId)
 
-        await this.doUpsertAsync(
+        await this.doUpsert(
           product,
           product.specialId,
           product.importType,

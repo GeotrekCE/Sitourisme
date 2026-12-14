@@ -3,24 +3,9 @@
 const path = require('path'),
   errorHandler = require(path.resolve('./modules/core/server/controllers/errors.server.controller')),
   config = require(path.resolve('config/config.js')),
-  configImportGEOTREK = require(path.resolve('config/configImport_GEOTREK.js')),
-  _ = require('lodash')
+  configImportGEOTREK = require(path.resolve('config/configImport_GEOTREK.js'))
 
-let Model = null,
-  Api = null,
-  ModuleName = null,
-  CGT = null,
-  EntityServer = null
-  
-exports.init = function(model, api, moduleName, entityServer, cgt) {
-    Model = model
-    Api = api
-    ModuleName = moduleName
-    EntityServer = entityServer
-    CGT = cgt
-}
-
-exports.list = async function (req, res) {
+exports.list = async function (req, res, Model) {
   try {
     const results = await Model.find({}).sort('-created').lean()
     return res.json(results)
@@ -31,7 +16,7 @@ exports.list = async function (req, res) {
   }
 }
 
-exports.import = function (req, res) {
+exports.import = function (req, res, { Model, Api, ModuleName, EntityServer, CGT }) {
   const type = req.query && req.query.type ? req.query.type : null,
     instance = req.query && req.query.instance ? req.query.instance : null
   
@@ -53,7 +38,7 @@ exports.import = function (req, res) {
   }
 }
 
-exports.delete = async function (req, res) {
+exports.delete = async function (req, res, Model) {
   const id = req.query && req.query.id
   const key = req.query && req.query.instanceStructureGeotrekId
   if (!id && !key)
@@ -65,14 +50,16 @@ exports.delete = async function (req, res) {
       : await Model.findOne({ instanceStructureGeotrekId: key })
     if (!doc) return res.status(404).send({ message: 'Fiche introuvable' })
 
-    Model.deleteSitra(doc, {}, async function (err, result) {
-      if (err) return res.status(502).send({ message: 'Échec suppression Apidae', err })
-      await Model.updateOne(
-        { _id: doc._id },
-        { $set: { statusImport: 3, state: 'HIDDEN', lastUpdate: new Date() } }
-      )
-      return res.json({ message: 'Fiche supprimée (logique)', id: doc._id, specialIdSitra: doc.specialIdSitra, result })
+    const { err, result } = await new Promise((resolve) => {
+      Model.deleteSitra(doc, {}, (err, result) => resolve({ err, result }))
     })
+    if (err) return res.status(502).send({ message: 'Échec suppression Apidae', err })
+
+    await Model.updateOne(
+      { _id: doc._id },
+      { $set: { statusImport: 3, state: 'HIDDEN', lastUpdate: new Date() } }
+    )
+    return res.json({ message: 'Fiche supprimée (logique)', id: doc._id, specialIdSitra: doc.specialIdSitra, result })
   } catch (err) {
     return res.status(400).send({ message: errorHandler.getErrorMessage(err) })
   }

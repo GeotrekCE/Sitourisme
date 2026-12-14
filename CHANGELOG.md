@@ -1,3 +1,8 @@
+## [3.0.0]
+- Interface Angular 22 servie par Express et installée via npm. Retrait de Bower et AngularJS.
+- Node.js 26 LTS, Express 5, Mongoose 9 et MongoDB 9.0. Mise à jour des clients Geotrek et Apidae.
+- Script de sauvegarde MongoDB pour Docker et guide de migration par version.
+
 ## [2.7.0]
 - Suppression dans APIDAE si suppression dans Geotrek [#54] (https://github.com/GeotrekCE/Sitourisme/issues/54)
 - Déplacer les étiquettes dans Prestation > Complément accueil (#128 bis) [#128] (https://github.com/GeotrekCE/Sitourisme/issues/128)

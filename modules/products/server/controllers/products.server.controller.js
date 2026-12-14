@@ -13,19 +13,24 @@ let entityServer = null,
     cgt = 'CGT products'
 
 exports.init = function() {
+    if (entityModel) return
     entityServer = new EntityServer('Product', ProductSchema)
     entityModel = entityServer.getModel()
 }
     
 exports.list = async function (req, res) {
-    genericServerController.init(entityModel, productsApi, moduleName)
-    return genericServerController.list(req, res)
+    return genericServerController.list(req, res, entityModel)
 }
 
 exports.import = function (req, res) {
     console.log('controller product import > entity model = ', entityServer.entity)
-    genericServerController.init(entityModel, productsApi, moduleName, entityServer, cgt)
-    return genericServerController.import(req, res)
+    return genericServerController.import(req, res, {
+        Model: entityModel,
+        Api: productsApi,
+        ModuleName: moduleName,
+        EntityServer: entityServer,
+        CGT: cgt
+    })
 }
 
 exports.cleanup = function (req, res) {
@@ -39,6 +44,5 @@ exports.cleanup = function (req, res) {
 
 exports.delete = function (req, res) {
     console.log('controller product delete > entity model = ', entityServer.entity)
-    genericServerController.init(entityModel, productsApi, moduleName, entityServer, cgt)
-    return genericServerController.delete(req, res)
+    return genericServerController.delete(req, res, entityModel)
 }

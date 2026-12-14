@@ -13,19 +13,24 @@ let entityServer = null,
     cgt = 'CGT events'
 
 exports.init = function() {
+    if (entityModel) return
     entityServer = new EntityServer('Event', EventSchema)
     entityModel = entityServer.getModel()
 }
      
 exports.list = async function (req, res) {
-    genericServerController.init(entityModel, eventsApi, moduleName)
-    return genericServerController.list(req, res)
+    return genericServerController.list(req, res, entityModel)
 }
 
 exports.import = function (req, res) {
     console.log('controller events import > entity model = ', entityServer.entity)
-    genericServerController.init(entityModel, eventsApi, moduleName, entityServer, cgt)
-    return genericServerController.import(req, res)
+    return genericServerController.import(req, res, {
+        Model: entityModel,
+        Api: eventsApi,
+        ModuleName: moduleName,
+        EntityServer: entityServer,
+        CGT: cgt
+    })
 }
 
 exports.cleanup = function (req, res) {
@@ -39,6 +44,5 @@ exports.cleanup = function (req, res) {
 
 exports.delete = function (req, res) {
     console.log('controller events delete > entity model = ', entityServer.entity)
-    genericServerController.init(entityModel, eventsApi, moduleName, entityServer, cgt)
-    return genericServerController.delete(req, res)
+    return genericServerController.delete(req, res, entityModel)
 }

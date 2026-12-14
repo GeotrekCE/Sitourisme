@@ -2,8 +2,6 @@
 
 const path = require('path'),
   _ = require('lodash'),
-  mongoose = require('mongoose'),
-  moment = require('moment'),
   Apidae = require(path.resolve('./library/export/apidae.js')),
   ApidaeLib = new Apidae(),
   config = require(path.resolve('./config/config.js'));
@@ -15,50 +13,29 @@ class ExportApidae
         this.entity = entity;
     }
   
-    __exportSitra(entities, options, callback, finalData)
+    async __exportSitra(entities, options, callback)
     {
-      if (entities.length) {
-        console.log(`${entities.length} fiche(s) à exporter!`);
-        let me = this,
-          entity = entities.shift(),
-          legalEntities =
-            entity.legalEntity && entity.legalEntity.length
-              ? entity.legalEntity
-              : null,
-          optionsEntities = _.clone(options);
-    
+      let finalData;
+      for (const entity of entities) {
         console.log('-> Export vers APIDAE id : ' + entity.specialId + 'type = ' + entity.type);
-        
-        ApidaeLib.__getSitraToken(
-          ApidaeLib,
-          entity,
-          null,
-          function (accessToken) {
-            console.log('Accesstoken', accessToken);
-            ApidaeLib.__doExport(
-              me.entity,
-              entity,
-              accessToken,
-              options,
-              async function (finalDataNew) {
-                if (finalDataNew) {
-                  if (finalData) {
-                    _.merge(finalData, finalDataNew);
-                  } else {
-                    finalData = finalDataNew;
-                  }
-                }
-                me.__exportSitra(entities, options, callback, finalData);
-              }
-            );
-          }
-        );
-      } else {
-        console.log("fin de l'envoi a apidae!");
-        if (callback) {
-          callback(finalData);
-        }
+        const { error, data } = await new Promise((resolve) => {
+          ApidaeLib.__getSitraToken(ApidaeLib, entity, null, (accessToken) => {
+            if (!accessToken) {
+              return resolve({ error: new Error('Token OAuth Apidae non obtenu') });
+            }
+            ApidaeLib.__doExport(this.entity, entity, accessToken, options, (error, data) => {
+              resolve({ error, data });
+            });
+          });
+        });
+
+        if (error) console.error('Erreur export Apidae :', entity.specialId, error);
+        if (data) finalData = _.merge(finalData || {}, data);
       }
+
+      console.log("fin de l'envoi a apidae!");
+      callback?.(finalData);
+      return finalData;
     }
 
     async __deleteSitra(entity, options, callback) {
@@ -70,6 +47,7 @@ class ExportApidae
       }
 
       ApidaeLib.__getSitraToken(ApidaeLib, entity, null, function (accessToken) {
+        if (!accessToken) return callback?.(new Error('Token OAuth Apidae non obtenu'));
         ApidaeLib.__deleteSitra(entity, accessToken, function (err, result) {
           if (callback) callback(err, result)
         })
@@ -79,9 +57,10 @@ class ExportApidae
     async __exportSitraAuto(type, options, callback)
     {
       
-      let today = moment().startOf('day'),
-        Entity = /*mongoose.model('Product')*/this.entity,
-        importType = type.toUpperCase()
+      const today = new Date();
+      today.setHours(0, 0, 0, 0);
+      const Entity = this.entity,
+        importType = type.toUpperCase();
     
       console.log('Members to export : ', options.membersToImport, 'importType = ',importType)
     
@@ -91,7 +70,7 @@ class ExportApidae
             {
               importType: importType,
               proprietaireId: { $in: options.membersToImport },
-              lastUpdate: { $gte: today.toDate() },
+              lastUpdate: { $gte: today },
               statusImport: { $in: [0, 1, 2] }
             },
             {
@@ -104,7 +83,7 @@ class ExportApidae
 
         if (config.debug && config.debug.logs) {
           console.log('Import type =', importType)
-          console.log('Import lastdate =', today.toDate())
+          console.log('Import lastdate =', today)
           console.log('Import products =', entities.length)
         }
 

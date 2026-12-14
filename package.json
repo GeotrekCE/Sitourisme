@@ -1,55 +1,48 @@
 {
-  "name": "PACA-API",
-  "description": "PACA Manager APP JavaScript with MongoDB, Express, AngularJS, and Node.js..",
-  "version": "0.1.0",
+  "name": "sitourisme",
+  "version": "3.0.0",
   "private": true,
+  "description": "Passerelle de synchronisation Geotrek vers Apidae",
   "repository": {
     "type": "git",
     "url": "https://github.com/GeotrekCE/Sitourisme"
   },
+  "workspaces": ["frontend"],
+  "engines": {
+    "node": "^24.15.0 || ^26.0.0",
+    "npm": ">=11"
+  },
   "scripts": {
-    "dev": "NODE_ENV=development PORT=3005 nodemon server.js",
-    "prod": "NODE_ENV=production PORT=3003 nodemon server.js",
-    "postinstall": "bower install --config.interactive=true --allow-root",
-    "lint": "eslint modules/**/*.js library/import/geotrek.js --fix"
+    "dev": "NODE_ENV=development PORT=${PORT:-3005} node --watch server.js",
+    "dev:frontend": "npm run start --workspace @sitourisme/frontend",
+    "build": "npm run build --workspace @sitourisme/frontend",
+    "start": "NODE_ENV=production node server.js",
+    "prod": "npm start",
+    "test": "npm run test:server && npm run test --workspace @sitourisme/frontend",
+    "test:server": "node --test 'test/**/*.test.js'",
+    "lint": "eslint server.js config/lib config/config.js modules library scripts test"
   },
   "dependencies": {
-    "acl2": "^4.2.1",
-    "axios": "^0.23.0",
-    "bluebird": "^3.7.2",
-    "body-parser": "^1.19.0",
-    "bower": "^1.8.14",
-    "chalk": "^4.1.2",
-    "compression": "^1.7.4",
-    "connect-flash": "^0.1.1",
-    "connect-mongo": "^4.6.0",
-    "consolidate": "^0.16.0",
-    "cookie-parser": "^1.4.5",
-    "express": "^4.17.1",
-    "express-session": "^1.18.1",
-    "glob": "^7.2.0",
-    "he": "^1.2.0",
-    "helmet": "^4.6.0",
-    "lodash": "^4.17.21",
-    "method-override": "^3.0.0",
-    "moment": "^2.29.1",
-    "mongoose": "^7.8.7",
-    "morgan": "^1.10.0",
-    "node-fetch": "^2.7.0",
+    "axios": "^1.21.1",
+    "compression": "^1.8.2",
+    "connect-mongo": "^6.0.0",
+    "express": "^5.3.0",
+    "express-session": "^1.19.0",
+    "he": "^2.0.0",
+    "helmet": "^8.3.0",
+    "lodash": "^4.18.1",
+    "mongodb": "~7.8.0",
+    "mongoose": "^9.12.3",
+    "morgan": "^1.12.1",
+    "multer": "^2.5.0",
     "passport": "^0.7.0",
     "passport-local": "^1.0.0",
-    "pify": "^5.0.0",
-    "request": "^2.88.2",
-    "sharp": "^0.32.6",
-    "socket.io": "^4.8.1",
-    "striptags": "^3.2.0",
-    "swig": "^1.4.2"
+    "sharp": "^0.35.5",
+    "striptags": "^3.2.0"
   },
   "devDependencies": {
-    "eslint": "^8.40.0",
-    "eslint-config-prettier": "^8.3.0",
-    "eslint-plugin-prettier": "^4.0.0",
-    "nodemon": "^2.0.22",
-    "prettier": "^2.4.1"
+    "eslint": "^10.15.0",
+    "globals": "^17.14.0",
+    "prettier": "^3.10.1"
   }
 }

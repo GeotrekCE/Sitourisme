@@ -1,0 +1,40 @@
+<h1 class="h2 mb-4">{{ title }}</h1>
+@if (result(); as loaded) {
+  @if (loaded.error) {
+    <div class="alert alert-danger" role="alert">{{ loaded.error }}</div>
+  } @else {
+    <div class="list-group">
+      @for (record of loaded.records; track record._id) {
+        <article class="list-group-item py-3">
+          <h2 class="h5">{{ record.name || record.instanceStructureGeotrekId || record._id }}</h2>
+          <div class="d-flex flex-wrap gap-2 small text-body-secondary mb-2">
+            <span>Création {{ (record.created | date:'mediumDate') || '—' }}</span>
+            <span>Dernière mise à jour {{ (record.lastUpdate | date:'mediumDate') || '—' }}</span>
+            <span>Membre {{ record.member ?? '—' }}</span>
+            <span>Statut {{ record.state || '—' }}</span>
+            <span>Mongo ID {{ record._id }}</span>
+            <span>Geotrek ID {{ record.instanceStructureGeotrekId || '—' }}</span>
+            @if (isApidaeId(record.specialIdSitra)) {
+              <span>Apidae ID {{ record.specialIdSitra }}</span>
+            } @else {
+              <span class="text-danger">Apidae ID indisponible</span>
+            }
+          </div>
+          @if (record.specialIdSitra && !isApidaeId(record.specialIdSitra)) {
+            <p class="alert alert-danger py-2">{{ record.specialIdSitra }}</p>
+          }
+          @if (record.description) {
+            <p class="mb-2">{{ record.description }}</p>
+          }
+          @if (record.rateCompletion != null) {
+            <p class="mb-0 small">Complétude Geotrek {{ record.rateCompletion }} / 100</p>
+          }
+        </article>
+      } @empty {
+        <div class="alert alert-warning" role="status">Aucun résultat. Lancez un import Geotrek.</div>
+      }
+    </div>
+  }
+} @else {
+  <p role="status">Chargement…</p>
+}
