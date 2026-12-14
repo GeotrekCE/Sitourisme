@@ -58,15 +58,13 @@ class EntityFactory
 
   getByUrl(url, callback) {
     const Model = mongoose.model(this.name);
-    Model.find({ url }).exec((err, datas) => {
-      if (err) {
+    return Model.find({ url }).exec().then(
+      (datas) => callback?.(null, datas),
+      (err) => {
         console.log('Error in ' + this.name + ' getByUrl() : ' + err);
+        return callback?.(err);
       }
-
-      if (callback) {
-        callback(err, datas);
-      }
-    });
+    );
   }
 
   async save(datas, callback) {
@@ -200,7 +198,7 @@ class EntityFactory
     let optionsExportSitra = options || {};
     
     optionsExportSitra.typeExport = this.name;
-    new ExportModel(this.model).__exportSitra(datas, optionsExportSitra, callback);
+    return new ExportModel(this.model).__exportSitra(datas, optionsExportSitra, callback);
   }
 
   deleteSitra(entity, options, callback) {

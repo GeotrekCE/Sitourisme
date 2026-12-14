@@ -11,7 +11,9 @@ var mongoose = require('mongoose'),
  * A Validation function for local strategy properties
  */
 var validateLocalStrategyProperty = function (property) {
-  return (this.provider !== 'local' && !this.updated) || property.length;
+  return (
+    (this.provider !== 'local' && !this.updated) || Boolean(property?.length)
+  );
 };
 
 /**
@@ -100,53 +102,49 @@ var UserSchema = new Schema({
 /**
  * Hook a pre save method to hash the password
  */
-UserSchema.pre('save', function (next) {
-  if (this.password && this.password.length > 6) {
-    this.salt = crypto.randomBytes(16).toString('base64');
-    this.password = this.hashPassword(this.password);
+UserSchema.pre('save', function () {
+  if (
+    this.isModified('password') &&
+    this.password &&
+    this.password.length > 6
+  ) {
+    const { password, salt } = this.createPasswordCredentials(this.password);
+    this.password = password;
+    this.salt = salt;
   }
-
-  next();
 });
 
 /**
  * Create instance method for hashing a password
  */
-UserSchema.methods.hashPassword = function (password) {
-  if (this.salt && password) {
+UserSchema.methods.hashPassword = function (password, salt = this.salt) {
+  if (salt && password) {
     return crypto
-      .pbkdf2Sync(password, Buffer.from(this.salt, 'base64'), 10000, 64, 'sha1')
+      .pbkdf2Sync(password, Buffer.from(salt, 'base64'), 10000, 64, 'sha1')
       .toString('base64');
   } else {
     return password;
   }
 };
 
+UserSchema.methods.createPasswordCredentials = function (password) {
+  const salt = crypto.randomBytes(16).toString('base64');
+  return { password: this.hashPassword(password, salt), salt };
+};
+
 /**
  * Create instance method for authenticating user
  */
 UserSchema.methods.authenticate = function (password) {
-  return this.password === this.hashPassword(password);
+  if (typeof this.password !== 'string' || typeof password !== 'string')
+    return false;
+
+  const expected = Buffer.from(this.password);
+  const supplied = Buffer.from(this.hashPassword(password));
+  return (
+    expected.length === supplied.length &&
+    crypto.timingSafeEqual(expected, supplied)
+  );
 };
 
-/**
- * Find possible not used username
- */
-UserSchema.statics.findUniqueUsername = async function (username, suffix, callback) {
-  const _this = this
-  const possibleUsername = username + (suffix || '')
-
-  try {
-    const user = await _this.findOne({ username: possibleUsername })
-
-    if (!user) {
-      callback(possibleUsername)
-    } else {
-      return _this.findUniqueUsername(username, (suffix || 0) + 1, callback)
-    }
-  } catch (err) {
-    callback(null)
-  }
-}
-
-mongoose.model('User', UserSchema)
+mongoose.model('User', UserSchema);

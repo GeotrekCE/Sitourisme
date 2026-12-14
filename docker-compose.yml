@@ -1,10 +1,10 @@
-version: '2'
 services:
+  mongo:
+    image: mongo:9.0.8
+    ports:
+      - '127.0.0.1:${MONGO_PORT:-27017}:27017'
+    volumes:
+      - mongo-data:/data/db
 
-    elasticsearch:
-      image: elasticsearch:2.4.0
-      volumes:
-        - ./.data/elastic:/usr/share/elasticsearch/data
-      ports:
-        - 9200:9200
-        - 9300:9300
+volumes:
+  mongo-data:

@@ -1,0 +1,96 @@
+<header>
+  <nav class="navbar navbar-expand-lg bg-dark" data-bs-theme="dark" aria-label="Navigation principale">
+    <div class="container">
+      <a class="navbar-brand" routerLink="/" (click)="navigationOpen.set(false)">
+        Geotrek vers Apidae
+      </a>
+      <button
+        class="navbar-toggler"
+        type="button"
+        aria-label="Afficher ou masquer le menu"
+        aria-controls="main-navigation"
+        [attr.aria-expanded]="navigationOpen()"
+        (click)="navigationOpen.set(!navigationOpen())"
+      >
+        <span class="navbar-toggler-icon"></span>
+      </button>
+      <div id="main-navigation" class="collapse navbar-collapse" [class.show]="navigationOpen()">
+        @if (session.user(); as user) {
+          <ul class="navbar-nav me-auto">
+            <li class="nav-item">
+              <details #productsMenu name="main-menu" (keydown.escape)="productsMenu.open = false">
+                <summary class="nav-link dropdown-toggle">Trek</summary>
+                <ul class="dropdown-menu">
+                  <li>
+                    <a class="dropdown-item" routerLink="/products" routerLinkActive="active"
+                       [routerLinkActiveOptions]="{ exact: true }"
+                       (click)="productsMenu.open = false; navigationOpen.set(false)">
+                      Liste des équipements
+                    </a>
+                  </li>
+                  <li>
+                    <a class="dropdown-item" [routerLink]="['/products', 'import', 'geotrek-api', '0']"
+                       routerLinkActive="active"
+                       (click)="productsMenu.open = false; navigationOpen.set(false)">
+                      Import Geotrek API
+                    </a>
+                  </li>
+                </ul>
+              </details>
+            </li>
+            <li class="nav-item">
+              <details #eventsMenu name="main-menu" (keydown.escape)="eventsMenu.open = false">
+                <summary class="nav-link dropdown-toggle">Événements</summary>
+                <ul class="dropdown-menu">
+                  <li>
+                    <a class="dropdown-item" routerLink="/events" routerLinkActive="active"
+                       [routerLinkActiveOptions]="{ exact: true }"
+                       (click)="eventsMenu.open = false; navigationOpen.set(false)">
+                      Liste des fêtes et manifestations
+                    </a>
+                  </li>
+                  <li>
+                    <a class="dropdown-item" [routerLink]="['/events', 'import', 'geotrek-api', '0']"
+                       routerLinkActive="active"
+                       (click)="eventsMenu.open = false; navigationOpen.set(false)">
+                      Import Geotrek API
+                    </a>
+                  </li>
+                </ul>
+              </details>
+            </li>
+          </ul>
+          <details #userMenu class="ms-lg-auto" name="main-menu" (keydown.escape)="userMenu.open = false">
+            <summary class="nav-link dropdown-toggle">{{ user.displayName || user.username }}</summary>
+            <ul class="dropdown-menu dropdown-menu-end">
+              <li>
+                <a class="dropdown-item" routerLink="/settings/profile" routerLinkActive="active"
+                   (click)="userMenu.open = false; navigationOpen.set(false)">
+                  Modifier le profil
+                </a>
+              </li>
+              @if (user.provider === 'local') {
+                <li>
+                  <a class="dropdown-item" routerLink="/settings/password" routerLinkActive="active"
+                     (click)="userMenu.open = false; navigationOpen.set(false)">
+                    Modifier le mot de passe
+                  </a>
+                </li>
+              }
+              <li><hr class="dropdown-divider"></li>
+              <li><a class="dropdown-item" href="/api/auth/signout">Déconnexion</a></li>
+            </ul>
+          </details>
+        } @else {
+          <a class="nav-link ms-lg-auto" routerLink="/authentication/signin"
+             (click)="navigationOpen.set(false)">
+            Se connecter
+          </a>
+        }
+      </div>
+    </div>
+  </nav>
+</header>
+<main class="container" id="contenu">
+  <router-outlet />
+</main>

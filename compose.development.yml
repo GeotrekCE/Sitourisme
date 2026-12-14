@@ -1,0 +1,37 @@
+name: sitourisme-development
+
+services:
+  mongo:
+    extends:
+      file: compose.app.yml
+      service: mongo
+    environment:
+      MONGO_DB: ${MONGO_DB:-paca-search-dev}
+
+  app:
+    extends:
+      file: compose.app.yml
+      service: app
+    environment:
+      NODE_ENV: development
+    ports:
+      - '127.0.0.1:${PUBLISHED_PORT:-3005}:${APP_PORT:-3003}'
+    volumes:
+      - type: bind
+        source: ${SITOURISME_CONFIG_FILE:-./config/env/development.js}
+        target: /app/config/env/development.js
+        read_only: true
+        bind:
+          create_host_path: false
+    depends_on:
+      mongo:
+        condition: service_healthy
+
+networks:
+  database:
+    internal: true
+  web:
+
+volumes:
+  mongo-data:
+  avatars:

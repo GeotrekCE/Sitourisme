@@ -1,5 +1,5 @@
 const _ = require('lodash');
-const moment = require('moment');
+const { addLocalDays } = require('./dates');
 
 function filterDates(dates) {
   var today = new Date().getTime();
@@ -93,16 +93,16 @@ exports.antiOverlap = (dateRanges) => {
           // by default same type as the others or OUVERTURE_TOUS_LES_JOURS
           type: current.type || previous.type || 'OUVERTURE_TOUS_LES_JOURS',
           // new period begin one day after other period
-          dateStart: moment(currentEnd).add(1, 'd').toDate(),
-          dateEnd: moment(previousEnd).toDate()
+          dateStart: addLocalDays(currentEnd, 1),
+          dateEnd: new Date(previousEnd)
         };
         // first period end one day before new period
-        previous.dateEnd = moment(currentStart).add(-1, 'd').toDate();
+        previous.dateEnd = addLocalDays(currentStart, -1);
         result.ranges.push(previous, current, newPeriod);
       } else if (overlap) {
         result.overlapOrInclude = true;
         // second period begin one day after first period
-        current.dateStart = moment(previousEnd).add(1, 'd').toDate();
+        current.dateStart = addLocalDays(previousEnd, 1);
         result.ranges.push(previous, current);
       } else {
         result.ranges.push(previous, current);

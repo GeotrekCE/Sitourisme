@@ -5,30 +5,23 @@
 const _ = require('lodash'),
   path = require('path'),
   log = require(path.resolve('./library/data/log.js')),
-  moment = require('moment'),
+  { formatLocalDate } = require('../data/dates'),
   http = require('http'),
   https = require('https'),
-  request = require('request'),
-  Promise = require('bluebird'),
+  { putMultipart } = require('./apidae.http'),
   sharp = require('sharp'),
   //mongoose = require('mongoose'),
   Url = require('url'),
   //DataString = require(path.resolve('./library/data/manipulate.js')),
   config = require(path.resolve('./config/config.js')),
-  configSitraReference = require(path.resolve('./config/configSitraReference.js')),
-  chalk = require('chalk'),
-  fetch = require("node-fetch")
-  //fxp = require("fast-xml-parser"),
+  configSitraReference = require(path.resolve('./config/configSitraReference.js'));
 
 
 class Apidae
 {
   constructor(entity)
   {
-    this.productImage = null
-    this.productAdaptedTourismImage = null
     this.productMultimedia = null
-    this.gpxData = null
     this.tokenPerMemberId = {}
     this.configSitraReferencePerId = this.__initSitraReferencePerId(require(path.resolve('./config/configSitraReference.js')))
   }
@@ -61,7 +54,7 @@ class Apidae
       : null;
   }
 
-  __buildTypeKey(id, wantedTypes, unwantedTypes, context)
+  __buildTypeKey(id, wantedTypes, unwantedTypes, context = this)
   {
     let typeKey = null;
   
@@ -84,7 +77,7 @@ class Apidae
     return typeKey;
   }
 
-  buildTypeKeyArray(arrId, wantedTypes, unwantedTypes, context)
+  buildTypeKeyArray(arrId, wantedTypes, unwantedTypes, context = this)
   {
     let block = [],
       type;
@@ -145,7 +138,6 @@ class Apidae
         }
       }
   
-    console.log('send for id =>', memberId, access.user, access.pass, 'tokenMember = ',me.tokenPerMemberId);
   
     if (me.tokenPerMemberId[memberId] && me.tokenPerMemberId[memberId].expire > now) {
       if (callback) {
@@ -174,7 +166,6 @@ class Apidae
             data: data,
             expire: expire
           };
-          console.log('MemberId =',me.tokenPerMemberId, memberId);
                     
           if (callback) {
             callback(accessToken);
@@ -199,12 +190,8 @@ class Apidae
   }
 
   __getDate(date) {
-    return moment(date).format('YYYY-MM-DD');
+    return formatLocalDate(date);
   }
-
-  /*__getHoraire(date) {
-    return moment(date).format('HH:mm:ss');
-  }*/
 
   __traitePeriode(arrPeriodes) {
     let dateStartPrec = null,
@@ -460,73 +447,34 @@ class Apidae
       );
     }
   
-    let PromiseRequestImage = Promise.method(() => {
-      return new Promise((resolve, reject) => {
-        me.productImage = []
-  
-        if (product.image && product.image.length) {
-          me.__buildImageDetail(product.image.toObject(), 0, (err, newImage) => {
-            if (err) {
-              console.error(err)
-            }
-            me.productImage = newImage
-            resolve(product)
-          })
-        } else {
-          resolve(product)
+    let productImage, productAdaptedTourismImage, gpxData
+
+    const prepareMedia = async () => {
+      productImage = product.image?.length
+        ? await me.__buildImageDetail(product.image.toObject())
+        : []
+      productAdaptedTourismImage = product.imageAdaptedTourism?.length
+        ? await me.__buildImageDetail(product.imageAdaptedTourism.toObject())
+        : []
+
+      const plans = await Promise.all((product.gpx || []).filter(Boolean).map(async (url) => {
+        const response = await fetch(url)
+        if (!response.ok) return null
+
+        return {
+          data: {
+            path: url,
+            filename: url.replace(/.*\/([^/]+)$/, '$1'),
+            contentType: 'application/gpx+xml',
+            content: await response.text()
+          }
         }
-      })
-    })
-
-    let PromiseRequestAdaptedTourismImage = Promise.method(() => {
-      return new Promise((resolve, reject) => {
-        me.productAdaptedTourismImage = []
-        if (product.imageAdaptedTourism && product.imageAdaptedTourism.length) {
-          console.log('product.imageAdaptedTourism.toObject >>', product.imageAdaptedTourism.toObject)
-          me.__buildImageDetail(product.imageAdaptedTourism.toObject(), 0, (err, newImage) => {
-            if (err) {
-              console.error(err)
-            }
-            me.productAdaptedTourismImage = newImage
-            console.log('resolve PromiseRequestAdaptedTourismImage')
-            resolve(product)
-          });
-        } else {
-                      console.log('resolve PromiseRequestAdaptedTourismImage end')
-
-          resolve(product)
-        }
-      })
-    })
-
-    const PromiseRequestGpx = () => {
-      me.gpxData = []
-      return Promise.all(
-        (product.gpx || [])
-          .filter(Boolean)
-          .map(async (url, nPlan) => {
-            const res = await fetch(url)
-            if (res.ok) {
-              const xml = await res.text()
-
-              /*const parser = new fxp.XMLParser()
-              const gpx = parser.parse(xml)*/
-
-              me.gpxData.push({
-                data: {
-                  path: url,
-                  filename: url.replace(/.*\/([^/]+)$/, '$1'),
-                  contentType: 'application/gpx+xml',
-                  content: xml
-                }
-              })
-            }
-          })
-      )
+      }))
+      gpxData = plans.filter(Boolean)
     }
-  
+
     const PromiseRequestFather = async () => {
-      if (product.linkedObject.specialIdFather) {
+      if (product.linkedObject?.specialIdFather) {
         try {
           const docs = await Product.findOne({
             specialId: product.linkedObject.specialIdFather,
@@ -545,10 +493,8 @@ class Apidae
       return product;
     }
 
-    PromiseRequestImage()
-      .then(() => PromiseRequestAdaptedTourismImage())
-      .then(() => PromiseRequestGpx())
-      .then(() =>PromiseRequestFather())
+    return prepareMedia()
+      .then(PromiseRequestFather)
       .then(async (product) => {
         // Built root
         root = {
@@ -682,11 +628,11 @@ class Apidae
         if (dataTmp) {
           rootFieldList = dataTmp.rootFieldList;
         }
-          console.log('Product images before build = ', me.productImage)
+          console.log('Product images before build = ', productImage)
 
         dataTmp = me.__buildImage(product, root, rootFieldList, [
-          ...(me.productImage || []),
-          ...(me.productAdaptedTourismImage || [])
+          ...(productImage || []),
+          ...(productAdaptedTourismImage || [])
         ])
 
         //console.log('Product images after build = ', product)
@@ -799,12 +745,12 @@ class Apidae
         let attachmentData
         let nIllustration = 1
 
-        console.log('>>>>>>>>>>me.productImage', me.productImage)
+        console.log('>>>>>>>>>>productImage', productImage)
 
-        if (me.productImage && me.productImage.length) {
-          for (let nImage = 0; nImage < me.productImage.length; nImage++) {
-            attachmentData = me.productImage[nImage].data
-              ? me.productImage[nImage].data
+        if (productImage && productImage.length) {
+          for (let nImage = 0; nImage < productImage.length; nImage++) {
+            attachmentData = productImage[nImage].data
+              ? productImage[nImage].data
               : null
 
             if (attachmentData && attachmentData.content) {
@@ -821,10 +767,10 @@ class Apidae
           }
         }
 
-        if (me.productAdaptedTourismImage && me.productAdaptedTourismImage.length) {
-          for (let nImage = 0; nImage < me.productAdaptedTourismImage.length; nImage++) {
-            attachmentData = me.productAdaptedTourismImage[nImage].data
-              ? me.productAdaptedTourismImage[nImage].data
+        if (productAdaptedTourismImage && productAdaptedTourismImage.length) {
+          for (let nImage = 0; nImage < productAdaptedTourismImage.length; nImage++) {
+            attachmentData = productAdaptedTourismImage[nImage].data
+              ? productAdaptedTourismImage[nImage].data
               : null
 
             if (attachmentData && attachmentData.content) {
@@ -863,14 +809,14 @@ class Apidae
           }
         }
 
-        if (me.gpxData && me.gpxData.length) {
-          _.forEach(me.gpxData, function (gpxData, nPlan) {
-            if (gpxData && gpxData.data) {
+        if (gpxData && gpxData.length) {
+          _.forEach(gpxData, function (plan, nPlan) {
+            if (plan && plan.data) {
               formData['multimedia.plan-' + nPlan] = {
-                value: gpxData.data.content,
+                value: plan.data.content,
                 options: {
-                  filename: gpxData.data.filename,
-                  contentType: gpxData.data.contentType
+                  filename: plan.data.filename,
+                  contentType: plan.data.contentType
                 }
               }
             }
@@ -880,7 +826,7 @@ class Apidae
         //if (config.debug && config.debug.seeData) console.log('PromiseRequestImage > datas = ', formData);
         if (config.debug && config.debug.idGeo != 0 && config.debug.idGeo != product.specialId) 
         {
-          return callback(null, finalData);
+          return { data: finalData };
         } else {
           console.log('Api PUT = ', config.sitra.api.host, config.sitra.api.path);
         }
@@ -888,233 +834,226 @@ class Apidae
         if (config.debug && config.debug.seeData) console.log('PromiseRequestImage > datas = ', formData)
         if (config.debug && config.debug.logsFile) log.writeLog('GEOTREK TO APIDAE = ' + product.specialId)
 
-        await request(
-          {
-            url: `https://${config.sitra.api.host}${config.sitra.api.path}`,
-            method: 'PUT',
-            formData: formData,
-            json: true,
-            headers: {
-              Authorization: `Bearer ${accessToken}`
-            }
-          },
-          async function (err, httpResponse, body) {
-            //console.log(formData)
-            const statusCode = httpResponse?.statusCode
-            const success = statusCode === 200
-            if (!success) {
-              console.log(chalk.red("##### L'export a échoué ! #####"))
-              if (config.debug && config.debug.logsFile) log.writeLog('REPONSE GEOTREK TO APIDAE / ERR = ' + product.specialId + ' ' + product.specialIdSitra + ' statusCode = ' + statusCode + ' err = ' + err)
-            } else {
-              if (config.debug && config.debug.logsFile) log.writeLog('REPONSE GEOTREK TO APIDAE = ' + product.specialId + ' ' + product.specialIdSitra + ' statusCode = ' + statusCode + ' err = ' + body.message)
-            }
-            console.log(body);
-            console.log("****"+product.id);
+        let statusCode, body, err
+        try {
+          ({ statusCode, body } = await putMultipart(
+            `https://${config.sitra.api.host}${config.sitra.api.path}`,
+            formData,
+            accessToken
+          ))
+        } catch (error) {
+          err = error
+        }
 
-            //console.log('FormData= ',formData);
-            // si erreur http (pas pour une erreur apidae)
-            if (err) {
-              /*console.error('Error begin', err);
-              if (!err) {
-                err = body.errorType;
-              }*/
-              console.error('Error: ', err);
-  
-              finalData[product.id] = {
-                name: product.name,
-                data: null,
-                err,
-                errMessage: err.message ? err.message : null,
-                specialIdSitra: product.specialIdSitra
-              }
+        const success = statusCode === 200
+        if (!success) {
+          console.error("L'export a échoué")
+          if (config.debug && config.debug.logsFile) log.writeLog('REPONSE GEOTREK TO APIDAE / ERR = ' + product.specialId + ' ' + product.specialIdSitra + ' statusCode = ' + statusCode + ' err = ' + err)
+        } else {
+          if (config.debug && config.debug.logsFile) log.writeLog('REPONSE GEOTREK TO APIDAE = ' + product.specialId + ' ' + product.specialIdSitra + ' statusCode = ' + statusCode + ' err = ' + body?.message)
+        }
+        console.log(body);
+        console.log("****"+product.id);
 
-              await Product.updateOne(
-                { _id: product.id },
-                {
-                  $set: {
-                    statusImport: -1,
-                    specialIdSitra: product.specialIdSitra
-                  }
-                }
-              )
-              
-              if (config.debug && config.debug.logsFile /*&& product.specialId == '904168'*/) log.writeLog('APIDAE ERR =', err)
+        //console.log('FormData= ',formData);
+        // si erreur http (pas pour une erreur apidae)
+        if (err) {
+          /*console.error('Error begin', err);
+          if (!err) {
+            err = body.errorType;
+          }*/
+          console.error('Error: ', err);
 
-              if (callback) {
-                return callback(err, finalData);
-              }
-            }
-  
-            // Critères internes
-            let specialIdSitraForCI = null
-            if (body !== undefined && body.id !== undefined && body.id !== null) {
-              console.log('crit interne pour ', body.id, product.specialIdSitra)
-              specialIdSitraForCI = body.id;
-            } else if (product.specialIdSitra !== '') {
-              specialIdSitraForCI = product.specialIdSitra;
-            }
-            if (specialIdSitraForCI) {
-              me.__syncCriteresInternes(product, specialIdSitraForCI, accessToken)
-            }
-            
-            options.iteration = options.iteration || 0;
-  
-            if (config.debug && config.debug.logs && body !== undefined)
-              console.log('Sending request Do Update = ', doUpdate, body.id);
-            // si creation on ajoute et callback
-            if (!doUpdate && body && body.id) {
-              product.specialIdSitra = body.id;
-  
-              finalData[product.id] = {
-                name: product.name,
-                data: body,
-                err: body && body.errorType ? body.errorType : null,
-                errMessage: body && body.message ? body.message : body,
-                specialIdSitra: product.specialIdSitra
-              };
-  
-              try {
-                await Product.updateOne(
-                  { _id: product.id },
-                  {
-                    $set: {
-                      statusImport: 2,
-                      specialIdSitra: product.specialIdSitra
-                    }
-                  }
-                )
-
-                console.log(
-                  `change statusImport and add specialIdSitra for ${product.name}`
-                )
-
-                return callback(null, finalData)
-              } catch (err) {
-                return callback(err)
-              }
-            } else if (!doUpdate) {
-              finalData[product.id] = {
-                name: product.name,
-                data: null,
-                err: 'no message Apidae',
-                errMessage: body?.message ?? '',
-                specialIdSitra: 0
-              }
-
-              try {
-                await Product.updateOne(
-                  { _id: product.id },
-                  {
-                    $set: {
-                      statusImport: -1,
-                      specialIdSitra: body.message
-                    }
-                  }
-                )
-
-                if (config.debug && config.debug.logs) {
-                  console.log('body = ', body)
-                }
-
-                if (config.debug && config.debug.logsFile) log.writeLog('APIDAE ERR !DOUPDATE ' + body.message + ' > ' + product.specialId)
-                console.log(
-                  `Error on creation - ${body} ${body.message} from Apidae > change statusImport = -1 for ${product.name}`
-                )
-
-                return callback(null, finalData)
-              } catch (err) {
-                console.error('Update failed:', err)
-                return callback(err)
-              }
-            } else if (
-              doUpdate &&
-              body != undefined &&
-              body.errorType == 'OBJET_TOURISTIQUE_NOT_FOUND'
-            ) {
-              // obj supprimé d'APIDAE
-              finalData[product.id] = {
-                name: product.name,
-                data: null,
-                err: 'not found on Apidae',
-                errMessage: body.message,
-                specialIdSitra: 0
-              }
-              
-              try {
-                await Product.updateOne(
-                  { _id: product.id },
-                  {
-                    $set: {
-                      statusImport: -2,
-                      specialIdSitra: body.message
-                    }
-                  }
-                )
-
-                console.log(
-                  `Error on creation - ${body.message} from Apidae > change statusImport = -2 for ${product.name}`
-                )
-                if (config.debug && config.debug.logsFile) log.writeLog('APIDAE ERR OBJET_TOURISTIQUE_NOT_FOUND ', product.id)
-
-                return callback(null, finalData)
-              } catch (err) {
-                console.error('Error updating product status:', err)
-                return callback(err)
-              }
-            }
-  
-            // sinon update
-            finalData[product.id] = {
-              name: product.name,
-              data: body,
-              specialIdSitra: product.specialIdSitra
-            }
-  
-            if (config.debug && config.debug.logs)
-              console.log(
-                'body [.errorType] body = ',
-                body,
-                `https://${config.sitra.api.host}${config.sitra.api.path} ${accessToken}`
-              )
-  
-            // Log de l'export du trek vers Apidae.
-            if (config.debug && config.debug.logProductExports) {
-              me.__logExport(product, success, body)
-            }
-
-            if (config.debug && config.debug.logsFile) log.writeLog('FINAL GEOTREK TO APIDAE = ' + product.specialId + ' ' + product.specialIdSitra)
-
-            return callback(null, finalData)
+          finalData[product.id] = {
+            name: product.name,
+            data: null,
+            err,
+            errMessage: err.message ? err.message : null,
+            specialIdSitra: product.specialIdSitra
           }
-        );
+
+          await Product.updateOne(
+            { _id: product.id },
+            {
+              $set: {
+                statusImport: -1,
+                specialIdSitra: product.specialIdSitra
+              }
+            }
+          )
+
+          if (config.debug && config.debug.logsFile /*&& product.specialId == '904168'*/) log.writeLog('APIDAE ERR =', err)
+
+          return { error: err, data: finalData };
+        }
+
+        // Critères internes
+        let specialIdSitraForCI = null
+        if (body?.id != null) {
+          console.log('crit interne pour ', body.id, product.specialIdSitra)
+          specialIdSitraForCI = body.id;
+        } else if (product.specialIdSitra !== '') {
+          specialIdSitraForCI = product.specialIdSitra;
+        }
+        if (specialIdSitraForCI) {
+          me.__syncCriteresInternes(product, specialIdSitraForCI, accessToken)
+        }
+
+        optionsDoExport.iteration = optionsDoExport.iteration || 0;
+
+        if (config.debug && config.debug.logs && body != null)
+          console.log('Sending request Do Update = ', doUpdate, body.id);
+        // si creation on ajoute et callback
+        if (!doUpdate && body && body.id) {
+          product.specialIdSitra = body.id;
+
+          finalData[product.id] = {
+            name: product.name,
+            data: body,
+            err: body && body.errorType ? body.errorType : null,
+            errMessage: body && body.message ? body.message : body,
+            specialIdSitra: product.specialIdSitra
+          };
+
+          try {
+            await Product.updateOne(
+              { _id: product.id },
+              {
+                $set: {
+                  statusImport: 2,
+                  specialIdSitra: product.specialIdSitra
+                }
+              }
+            )
+
+            console.log(
+              `change statusImport and add specialIdSitra for ${product.name}`
+            )
+
+            return { data: finalData }
+          } catch (err) {
+            return { error: err }
+          }
+        } else if (!doUpdate) {
+          finalData[product.id] = {
+            name: product.name,
+            data: null,
+            err: 'no message Apidae',
+            errMessage: body?.message ?? '',
+            specialIdSitra: 0
+          }
+
+          try {
+            await Product.updateOne(
+              { _id: product.id },
+              {
+                $set: {
+                  statusImport: -1,
+                  specialIdSitra: body?.message
+                }
+              }
+            )
+
+            if (config.debug && config.debug.logs) {
+              console.log('body = ', body)
+            }
+
+            if (config.debug && config.debug.logsFile) log.writeLog('APIDAE ERR !DOUPDATE ' + body?.message + ' > ' + product.specialId)
+            console.log(
+              `Error on creation - ${body} ${body?.message} from Apidae > change statusImport = -1 for ${product.name}`
+            )
+
+            return { data: finalData }
+          } catch (err) {
+            console.error('Update failed:', err)
+            return { error: err }
+          }
+        } else if (
+          doUpdate &&
+          body != undefined &&
+          body.errorType == 'OBJET_TOURISTIQUE_NOT_FOUND'
+        ) {
+          // obj supprimé d'APIDAE
+          finalData[product.id] = {
+            name: product.name,
+            data: null,
+            err: 'not found on Apidae',
+            errMessage: body.message,
+            specialIdSitra: 0
+          }
+
+          try {
+            await Product.updateOne(
+              { _id: product.id },
+              {
+                $set: {
+                  statusImport: -2,
+                  specialIdSitra: body?.message
+                }
+              }
+            )
+
+            console.log(
+              `Error on creation - ${body.message} from Apidae > change statusImport = -2 for ${product.name}`
+            )
+            if (config.debug && config.debug.logsFile) log.writeLog('APIDAE ERR OBJET_TOURISTIQUE_NOT_FOUND ', product.id)
+
+            return { data: finalData }
+          } catch (err) {
+            console.error('Error updating product status:', err)
+            return { error: err }
+          }
+        }
+
+        // sinon update
+        finalData[product.id] = {
+          name: product.name,
+          data: body,
+          specialIdSitra: product.specialIdSitra
+        }
+
+        if (config.debug && config.debug.logs)
+          console.log(
+            'body [.errorType] body = ',
+            body
+          )
+
+        // Log de l'export du trek vers Apidae.
+        if (config.debug && config.debug.logProductExports) {
+          me.__logExport(product, success, body)
+        }
+
+        if (config.debug && config.debug.logsFile) log.writeLog('FINAL GEOTREK TO APIDAE = ' + product.specialId + ' ' + product.specialIdSitra)
+
+        return { data: finalData }
       })
-      .catch(function (error) {
-        console.error(error)
-      })
+      .then(
+        ({ error, data }) => callback?.(error || null, data),
+        (error) => {
+          console.error(error)
+          return callback?.(error, finalData)
+        }
+      )
   }
+
 
   __deleteSitra(product, accessToken, callback) {
     if (!product.specialIdSitra) return callback(null, { skipped: 'pas de specialIdSitra' })
     if (config.debug && config.debug.logsFile)
       log.writeLog('APIDAE BEFORE DELETE ' + product.specialIdSitra)
 
-    request(
-      {
-        url: `https://${config.sitra.api.host}${config.sitra.api.path}`,
-        method: 'PUT',
-        formData: {
-          mode: 'DEMANDE_SUPPRESSION',
-          id: product.specialIdSitra
-        },
-        json: true,
-        headers: { Authorization: `Bearer ${accessToken}` }
-      },
-      (err, httpResponse, body) => {
-        const ok = httpResponse && httpResponse.statusCode === 200
+    return putMultipart(`https://${config.sitra.api.host}${config.sitra.api.path}`, {
+      mode: 'DEMANDE_SUPPRESSION',
+      id: product.specialIdSitra
+    }, accessToken).then(
+      ({ statusCode, body }) => {
+        const ok = statusCode === 200
         if (config.debug && config.debug.logsFile)
           log.writeLog('APIDAE DELETE ' + product.specialIdSitra + ' = ' + (ok ? 'OK' : JSON.stringify(body)))
-        return callback(ok ? null : (err || body), body)
-      }
+        const error = ok ? null : body || new Error(`Suppression Apidae HTTP ${statusCode}`)
+        return callback(error, body)
+      },
+      (error) => callback(error)
     )
   }
 
@@ -2786,7 +2725,7 @@ class Apidae
   return !err ? { root: root, rootFieldList: rootFieldList } : false
 }
 
- __syncCriteresInternes(product, specialIdSitra, accessToken) {
+ async __syncCriteresInternes(product, specialIdSitra, accessToken) {
   let criteresInternes = {
     'id': [specialIdSitra],
     'criteresInternesAAjouter': []
@@ -2815,28 +2754,13 @@ class Apidae
     return
   }
 
-  /*const form = new FormData()
-  form.append("criteres", JSON.stringify(criteresInternes))
-  
-  console.log(`__syncCriteresInternes https://${config.sitra.apiCriteriaInternal.host}${config.sitra.apiCriteriaInternal.path}`, form, accessToken)*/
-  //https://dev.apidae-tourisme.com/documentation-technique/api-decriture/v002criteres-internes/
   try {
-    request(
-    {
-      url: `https://${config.sitra.apiCriteriaInternal.host}${config.sitra.apiCriteriaInternal.path}`,
-      method: 'PUT',
-      headers: {
-        Authorization: `Bearer ${accessToken}`,
-        Accept: 'application/json'
-      },
-      formData: {
-        criteres: JSON.stringify(criteresInternes)
-      }
-    },
-    async function (err, httpResponse, body) {
-      console.log('end = __syncCriteresInternes', err, body)
-    })
-    console.log('end = __syncCriteresInternes')
+    const { body } = await putMultipart(
+      `https://${config.sitra.apiCriteriaInternal.host}${config.sitra.apiCriteriaInternal.path}`,
+      { criteres: JSON.stringify(criteresInternes) },
+      accessToken
+    )
+    console.log('end = __syncCriteresInternes', body)
   } catch (err) {
     console.log('exception = __syncCriteresInternes', err)
   }
@@ -3098,7 +3022,7 @@ class Apidae
   }*/
 
   if (product.environment && product.environment.length) {
-    environment = this.buildTypeKeyArray(product.environment, null, unwantedTypes, context);
+    environment = this.buildTypeKeyArray(product.environment, null, unwantedTypes, this);
   }
   rootFieldList.push('localisation.environnements');
 
@@ -3611,7 +3535,7 @@ class Apidae
       product.equipment,
       null,
       unwantedTypes,
-      context
+      this
     );
   }
 
@@ -3622,7 +3546,7 @@ class Apidae
       product.comfort,
       null,
       unwantedTypes,
-      context
+      this
     );
   }
   rootFieldList.push('prestations.conforts');
@@ -3714,7 +3638,7 @@ class Apidae
       product.languesDocumentation,
       null,
       unwantedTypes,
-      context
+      this
     );
   }
   rootFieldList.push('prestations.languesDocumentation');
@@ -3751,7 +3675,7 @@ class Apidae
           product.prestation,
           ['ActiviteSportivePrestation'],
           unwantedTypes,
-          context
+          this
         );
     }
     rootFieldList.push('informationsPrestataireActivites.activitesSportives');
@@ -3762,7 +3686,7 @@ class Apidae
           product.prestation,
           ['ActiviteCulturellePrestation'],
           unwantedTypes,
-          context
+          this
         );
     }
     rootFieldList.push('informationsPrestataireActivites.activitesCulturelles');
@@ -3798,7 +3722,7 @@ class Apidae
       product.visitGroup,
       null,
       unwantedTypes,
-      context
+      this
     );
     rootFieldList.push('visites.prestationsVisitesGroupees');
   }
@@ -3807,7 +3731,7 @@ class Apidae
       product.visitIndividual,
       null,
       unwantedTypes,
-      context
+      this
     );
     rootFieldList.push('visites.prestationsVisitesIndividuelles');
   }
@@ -3825,7 +3749,7 @@ class Apidae
       product.visitLabel,
       null,
       unwantedTypes,
-      context
+      this
     );
     rootFieldList.push('visites.complementVisite.libelleFr');
   }
@@ -3838,7 +3762,7 @@ class Apidae
       product.visites.languesVisite,
       null,
       unwantedTypes,
-      context
+      this
     );
     rootFieldList.push('visites.languesVisite');
   }
@@ -3851,7 +3775,7 @@ class Apidae
       product.visites.languesPanneauInformation,
       null,
       unwantedTypes,
-      context
+      this
     );
     rootFieldList.push('visites.languesPanneauInformation');
   }
@@ -3864,7 +3788,7 @@ class Apidae
       product.visites.languesAudioGuide,
       null,
       unwantedTypes,
-      context
+      this
     );
     rootFieldList.push('visites.languesAudioGuide');
   }
@@ -4631,20 +4555,20 @@ class Apidae
   return !err ? { root: root, rootFieldList: rootFieldList } : false;
 }
 
-async __buildImageDetail(images, nImage = 0, callback, sizeImage = 2500) { ///* To width 2500px */
+async __buildImageDetail(images, nImage = 0, sizeImage = 2500) { ///* To width 2500px */
   
   if (config.debug && config.debug.logImages) console.log('__buildImageDetail > images = ',images[nImage], ' nImage = ', nImage, 'sizeImage = ', sizeImage)
 
   if (!Array.isArray(images) || nImage >= images.length) {
     if (config.debug && config.debug.logImages) console.log('__buildImageDetail > not an array or end of images')
-    return callback?.(null, images)
+    return images
   }
 
   const image = images[nImage]
 
   if (!image?.url) {
     if (config.debug && config.debug.logImages) console.log('__buildImageDetail no url next')
-    return this.__buildImageDetail(images, nImage + 1, callback)
+    return this.__buildImageDetail(images, nImage + 1)
   }
 
   try {
@@ -4654,7 +4578,7 @@ async __buildImageDetail(images, nImage = 0, callback, sizeImage = 2500) { ///* 
     if (!buffer) {
       if (config.debug && config.debug.logImages) console.log('__buildImageDetail no buffer next')
       images.splice(nImage, 1)
-      return this.__buildImageDetail(images, nImage, callback)
+      return this.__buildImageDetail(images, nImage)
     }
 
     if (config.debug && config.debug.logImages) console.log('__buildImageDetail buffer size', buffer.length)
@@ -4663,13 +4587,12 @@ async __buildImageDetail(images, nImage = 0, callback, sizeImage = 2500) { ///* 
       if (config.debug && config.debug.logImages) console.log('__buildImageDetail buffer > 9500 so recall __buildImageDetail for ', sizeImage - 500)
       if (sizeImage <= 500) {
         images.splice(nImage, 1)
-        return this.__buildImageDetail(images, nImage, callback)
+        return this.__buildImageDetail(images, nImage)
       }
 
       return this.__buildImageDetail(
         images,
         nImage,
-        callback,
         sizeImage - 500
       )
     }
@@ -4688,12 +4611,12 @@ async __buildImageDetail(images, nImage = 0, callback, sizeImage = 2500) { ///* 
 
     if (config.debug && config.debug.logImages) console.log('__buildImageDetail ending > ',images[nImage].data)
 
-    return this.__buildImageDetail(images, nImage + 1, callback)
+    return this.__buildImageDetail(images, nImage + 1)
 
   } catch (err) {
     console.error('Image processing error:', image.url, err.message)
     if (config.debug && config.debug.logsFile) log.writeLog('Image processing error: ' + image.url + ' err = ' + err.message)
-    return this.__buildImageDetail(images, nImage + 1, callback)
+    return this.__buildImageDetail(images, nImage + 1)
   }
 }
 
@@ -4809,7 +4732,7 @@ __fetchAndTransform(urlString, sizeImage, redirects = 0) {
     err = false,
     objetTouristiques = {};
 
-  if (product.linkedObject.idFatherSitra) {
+  if (product.linkedObject?.idFatherSitra) {
     objetTouristiques.type = 'PROGRAMME_ORGANISATEUR';
     objetTouristiques.objetTouristique = {};
     objetTouristiques.objetTouristique.id = product.linkedObject.idFatherSitra;
@@ -4839,7 +4762,7 @@ __fetchAndTransform(urlString, sizeImage, redirects = 0) {
         product.ski.classification,
         null,
         unwantedTypes,
-        context
+        this
       );
       rootFieldList.push('informationsDomaineSkiable.classification');
     }
@@ -5094,7 +5017,7 @@ __fetchAndTransform(urlString, sizeImage, redirects = 0) {
     if (product.openingDate.expiration) {
        _.forEach(product.openingDate.expiration, function (periodDataExpiration) {
         root.expiration = {
-          dateExpiration : moment(periodDataExpiration.expirationDate).format('YYYY-MM-DD'),
+          dateExpiration : formatLocalDate(periodDataExpiration.expirationDate),
           expirationAction : periodDataExpiration.expirationAction,
         };
        });  

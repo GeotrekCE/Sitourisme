@@ -11,9 +11,8 @@
  */
 
 const path = require('path'),
-  chalk = require('chalk'),
+  { styleText } = require('node:util'),
   mongoose = require('mongoose'),
-  fetch = require('node-fetch'),
   log = require(path.resolve('./library/data/log.js')),
   mongooseLib = require(path.resolve('./config/lib/mongoose.js')),
   EntityServer = require(path.resolve('./library/modules/server/models/entity.server.model.js')),
@@ -24,12 +23,13 @@ const ID = process.argv[2]
 const BASE_URL = process.env.API_BASE_URL
 
 if (!ID) {
-  console.error(chalk.red('Usage : node scripts/deleteFiche.js <id>'))
+  console.error(styleText('red', 'Usage : node scripts/deleteFiche.js <id>'))
   process.exit(1)
 }
 
-mongooseLib.connect(async function () {
+async function main() {
   try {
+    await mongooseLib.connect()
     log.writeLog(`[DELETE-FICHE] === Démarrage id=${ID} (base=${BASE_URL}) ===`)
 
     const MODELS = [
@@ -45,12 +45,12 @@ mongooseLib.connect(async function () {
 
     if (!target) {
       const msg = `❌ Aucune fiche trouvée pour id=${ID}`
-      console.error(chalk.red(msg))
+      console.error(styleText('red', msg))
       log.writeLog('[DELETE-FICHE] ' + msg)
       return
     }
 
-    console.log(chalk.cyan(
+    console.log(styleText('cyan',
       `Fiche trouvée : ${target.label} | ${target.doc.name} | ` +
       `clé ${target.doc.instanceStructureGeotrekId} | sitra ${target.doc.specialIdSitra || '-'}`
     ))
@@ -66,18 +66,23 @@ mongooseLib.connect(async function () {
 
     if (!res.ok) {
       const msg = `✗ Échec suppression ${ID} — HTTP ${res.status}`
-      console.error(chalk.red(msg), body)
+      console.error(styleText('red', msg), body)
       log.writeLog('[DELETE-FICHE] ' + msg, body)
       return
     }
 
-    console.log(chalk.green(`✓ Fiche ${ID} supprimée (Apidae + suppression logique)`))
+    console.log(styleText('green', `✓ Fiche ${ID} supprimée (Apidae + suppression logique)`))
     log.writeLog(`[DELETE-FICHE] OK ${target.label} ${ID}`, body)
   } catch (err) {
-    console.error(chalk.red('Erreur :'), err)
+    console.error(styleText('red', 'Erreur :'), err)
+    process.exitCode = 1
     log.writeLog('[DELETE-FICHE] ERREUR', { message: err.message, stack: err.stack })
   } finally {
     await mongoose.disconnect()
-    process.exit(0)
   }
+}
+
+main().catch((err) => {
+  console.error(err)
+  process.exitCode = 1
 })

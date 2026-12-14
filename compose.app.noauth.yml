@@ -1,0 +1,40 @@
+services:
+  mongo:
+    image: mongo:9.0.8
+    command: [mongod, --bind_ip_all, --noauth]
+    restart: unless-stopped
+    volumes:
+      - mongo-data:/data/db
+    healthcheck:
+      test: [CMD, mongosh, --quiet, --host, mongo, --eval, 'quit(db.adminCommand({ping: 1}).ok === 1 ? 0 : 1)']
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    networks: [database]
+
+  app:
+    build: .
+    restart: unless-stopped
+    environment:
+      APP_PORT: ${APP_PORT:-3003}
+      PORT: ${SITOURISME_PORT_OVERRIDE:-}
+      MONGO_URL: ${MONGO_URL:-}
+      SESSION_SECRET: ${SESSION_SECRET:-}
+      CLEANUP_TOKEN: ${CLEANUP_TOKEN:-}
+      PROFILE_UPLOAD_DIR: /app/var/profile-uploads
+      TZ: ${SITOURISME_TZ:-Europe/Paris}
+    volumes:
+      - avatars:/app/var/profile-uploads
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - >-
+          const socket = require('node:net').connect(Number(process.env.APP_PORT), '127.0.0.1');
+          socket.on('connect', () => socket.end());
+          socket.on('error', () => { process.exitCode = 1; });
+      interval: 5s
+      timeout: 5s
+      retries: 12
+    networks: [database, web]

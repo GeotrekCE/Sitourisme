@@ -1,25 +1,13 @@
-'use strict'
+'use strict';
 
-var eventsPolicy = require('../policies/events.server.policy'),
-  events = require('../controllers/events.server.controller')
+const { signedIn, automation } = require('../../../../config/lib/entity-policy');
+const events = require('../controllers/events.server.controller');
 
 module.exports = function (app) {
-  events.init()
-  app.route('/api/events').all(eventsPolicy.isAllowed).get(events.list)
-
-  app
-    .route('/api/events/import')
-    .all(eventsPolicy.isAllowed)
-    .get(events.import)
-
-  app
-    .route('/api/events/cleanup')
-    .all(eventsPolicy.isAllowed)
-    .get(events.cleanup)
-    .post(events.cleanup)
-
-  app
-    .route('/api/events/delete')
-    .all(eventsPolicy.isAllowed)
-    .delete(events.delete)
-}
+  events.init();
+  app.get('/api/events', signedIn, events.list);
+  app.get('/api/events/import', automation, events.import);
+  app.get('/api/events/cleanup', automation, events.cleanup);
+  app.post('/api/events/cleanup', automation, events.cleanup);
+  app.delete('/api/events/delete', automation, events.delete);
+};

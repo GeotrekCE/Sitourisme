@@ -22,43 +22,81 @@ Afin de mettre en place la passerelle, il est nécessaire (voir PDF sur le Githu
   - URL du flux API Geotrek
   - Pour chaque identifiant de structure Geotrek, fournir l'identifiant de l'ENT correspondant dans Apidae
 
-## Outils nécessaires :
+## Développement
 
-- NodeJS 18.2
-- Docker et Docker-compose
-- MongoDB 4.4.6
+La branche 3.0 utilise Node.js 26 LTS, npm et MongoDB 9.0. Le front Angular et
+le serveur partagent le même verrou npm. Depuis la racine du dépôt :
 
-Créez la structure de dossier :
-
-```
-├── Sitourisme (PACA-API)
-└── var
-    └── data
-        └── report
+```sh
+nvm install
+nvm use
+npm ci
+docker compose up -d mongo
 ```
 
-Dans le projet, effectuez les commandes d'installation :
+Le Compose fourni est réservé au développement. Il écoute sur `127.0.0.1:27017`
+et crée un volume Docker nommé. Le serveur utilise par défaut la base
+`paca-search-dev`. Pour s'exercer sur Apidae Cooking, créer
+`config/env/development.js` depuis `config/env/example.js` et y renseigner
+le projet et les accès de test. Ces fichiers locaux sont ignorés par Git.
 
-```
-$ docker-compose up -d
-```
-Le container Docker de MongoDB est ainsi créé.
+En développement, lancer les deux commandes dans deux terminaux. Angular
+écoute sur le port 4200 et relaie `/api` vers Express sur le port 3005.
 
-Ensuite, pour générer l'application :
-
-```
-$ npm install
-```
-
-Environnement de développement, connecté à apidae.cooking sur un projet en écriture / multimembre
-```
-$ npm run dev
+```sh
+npm run dev
+npm run dev:frontend
 ```
 
-Environnement de production, connecté à apidae.com
+Pour vérifier l'application complète servie par Express :
+
+```sh
+npm run lint
+npm run build
+MONGO_TEST_URI=mongodb://127.0.0.1:27017 npm test
 ```
-$ npm run prod
+
+Les tests d'intégration créent et suppriment leur propre base temporaire.
+Utiliser un MongoDB de développement pour `MONGO_TEST_URI`.
+
+## Déploiement
+
+Pour un serveur Debian avec Docker, le [guide de déploiement Docker](docs/docker-deployment.md)
+décrit les configurations distinctes pour le développement et la production,
+ainsi que l'export depuis l'ancien conteneur MongoDB et la restauration des données.
+
+Le build Angular est généré dans `frontend/dist/sitourisme/browser`.
+Déployer ce répertoire avec le serveur et démarrer depuis la racine du dépôt.
+Le front et l'API sont servis sur la même origine.
+
+```sh
+nvm install
+nvm use
+npm ci
+npm run build
+npm start
 ```
+
+Créer ou reprendre `config/env/production.js` avec la configuration de
+l'instance. Fournir l'URI de la base via `MONGO_URL` ou le champ `db`, et le
+secret de session via `SESSION_SECRET` ou le champ `sessionSecret`. Conserver
+la valeur du secret de session existante si elle est sûre et doit rester
+valide pendant le déploiement. Le port par défaut est 3003. Avec un proxy
+HTTPS, renseigner `trustProxy` selon la topologie, puis activer
+`sessionCookieSecure` dans la configuration. Le serveur prend aussi en charge
+le mode TLS direct existant (`secure: true`).
+
+Les avatars téléversés sont stockés dans `var/profile-uploads` par défaut.
+Sauvegarder ce répertoire séparément de la base MongoDB.
+Définir `PROFILE_UPLOAD_DIR` vers un volume persistant si besoin. Les anciens
+fichiers présents sous `modules/users/client/img/profile/uploads` continuent
+d'être servis. Les copier dans le nouveau répertoire pour les garder en cas
+de déploiement dans une copie neuve du dépôt.
+
+Pour sauvegarder et mettre à niveau un MongoDB existant dans Docker, suivre
+le [guide de migration MongoDB](scripts/mongo-upgrade.md), qui utilise
+le [script de sauvegarde](scripts/mongo-backup.sh). Utiliser le Compose de
+production et les volumes existants lors de la migration.
 
 ## Usage
 L'import des données d'une instance X est effectué automatiquement toutes les nuits.
@@ -98,7 +136,7 @@ Sans `cleanupPrio`, la priorité est `structure`. Sans mode applicable, aucun ne
 
 ```bash
 # Exécution produits, toutes les structures éligibles de l'instance 0.
-CLEANUP_TOKEN=$(NODE_ENV=production node -e "const c=require('./config/config.js'); process.stdout.write(c.cleanupToken)")
+GEOTREK_CLEANUP_TOKEN=$(NODE_ENV=production node -e "const c=require('./config/config.js'); process.stdout.write(c.cleanupToken)")
 
 curl --fail-with-body --silent --show-error --request POST \
   -H "Authorization: Bearer ${GEOTREK_CLEANUP_TOKEN}" \

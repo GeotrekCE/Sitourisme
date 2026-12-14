@@ -2,7 +2,6 @@
 
 const path = require('path'),
   _ = require('lodash'),
-  pify = require('pify'),
   DataString = require(path.resolve('./library/data/manipulate.js')),
   config = require(path.resolve('./config/config.js')),
   configImportGEOTREK = require(path.resolve('./config/configImport_GEOTREK.js')),

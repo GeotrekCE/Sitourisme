@@ -1,0 +1,6 @@
+{$SITOURISME_HOST} {
+	basic_auth {
+		{$CADDY_USER} {$CADDY_PASSWORD_HASH}
+	}
+	reverse_proxy app:{$APP_PORT}
+}
